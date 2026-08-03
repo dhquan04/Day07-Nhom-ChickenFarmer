@@ -1,3 +1,7 @@
 doc_id,file_path,title,source_url,retrieved_at,document_version,license_or_permission
-k4-returns-policy,data/k4_ecommerce/returns-policy.md,Chính sách đổi trả,https://example.com/chinh-sach/doi-tra,2026-08-02,2026.1,example-template-replace-me
-k4-seller-listing,data/k4_ecommerce/seller-listing.md,Quy định đăng bán,https://example.com/nguoi-ban/dang-ban,2026-08-02,2026.1,example-template-replace-me
+amazon-return-policy,data/k4_ecommerce/amazon_return_policy.md,Chính sách trả hàng và hoàn tiền của Amazon,https://www.amazon.com/gp/help/customer/display.html?nodeId=GKM69DUUYKQWOPTX,2026-08-03,not-stated,public-page
+lazada-refund-policy,data/k4_ecommerce/lazada-refund-policy.md,Chính sách và quy trình hoàn tiền Lazada Việt Nam,https://helpcenter.lazada.vn/s/faq/knowledge?categoryId=101400309&m_station=BuyerHelp&questionId=k0200000000000000000000000000a55&terminal=pc,2026-08-03,2026.1,public-page
+lazada-returns-policy,data/k4_ecommerce/lazada-returns-policy.md,Chính sách đổi trả và hoàn tiền Lazada Việt Nam,https://helpcenter.lazada.vn/s/faq/knowledge?categoryId=101398409&m_station=BuyerHelp&questionId=k0200000000000000000000000000a25&terminal=pc,2026-08-03,2026.1,public-page
+shopee-returns-policy,data/k4_ecommerce/shopee-returns-policy.md,Chính sách Trả hàng và Hoàn tiền Shopee,https://shopee.vn/docs/policy/returns-refunds,2026-08-03,2026-03-11,public-page
+tiki-returns-refunds,data/k4_ecommerce/tiki-returns-refunds.md,Chính sách về đổi trả hàng và hoàn tiền của Tiki,https://hotro.tiki.vn/knowledge-base/post/802-chinh-sach-ve-doi-tra-hang-va-hoan-tien,2026-08-03,2026-07-01,public-page
+tiktok-returns-policy,data/k4_ecommerce/tiktok-returns-policy.md,Chính sách hủy đơn hàng trả hàng và hoàn tiền của TikTok Shop,https://seller-vn.tiktok.com/university/essay?knowledge_id=6837773789234946&lang=vi-VN,2026-08-03,2026-04-17,public-page

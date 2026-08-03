@@ -14,9 +14,29 @@ class KnowledgeBaseAgent:
     """
 
     def __init__(self, store: EmbeddingStore, llm_fn: Callable[[str], str]) -> None:
-        # TODO: store references to store and llm_fn
-        pass
+        self.store = store
+        self.llm_fn = llm_fn
 
-    def answer(self, question: str, top_k: int = 3) -> str:
-        # TODO: retrieve chunks, build prompt, call llm_fn
-        raise NotImplementedError("Implement KnowledgeBaseAgent.answer")
+    def answer(
+        self,
+        question: str,
+        top_k: int = 3,
+        metadata_filter: dict | None = None,
+    ) -> str:
+        """Answer a question, optionally restricting retrieval by metadata."""
+        results = self.store.search_with_filter(
+            question,
+            top_k=top_k,
+            metadata_filter=metadata_filter,
+        )
+        context = "\n\n".join(
+            f"[{index}] {result['content']}"
+            for index, result in enumerate(results, start=1)
+        )
+        prompt = (
+            "Answer the question using only the provided context. "
+            "If the context does not contain the answer, say so clearly.\n\n"
+            f"Context:\n{context or '(No relevant context was retrieved.)'}\n\n"
+            f"Question: {question}\nAnswer:"
+        )
+        return self.llm_fn(prompt)

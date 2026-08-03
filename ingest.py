@@ -87,7 +87,8 @@ def load_documents(data_dir: str | Path) -> list[Document]:
     """Đọc mọi file `.md`/`.txt` dưới `data_dir` thành `Document` (metadata từ front matter)."""
     data_path = Path(data_dir)
     documents: list[Document] = []
-    for path in sorted(data_path.rglob("*")):
+    paths = [data_path] if data_path.is_file() else sorted(data_path.rglob("*"))
+    for path in paths:
         if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
             continue
         metadata, body = parse_front_matter(path.read_text(encoding="utf-8"))

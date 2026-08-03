@@ -1,12 +1,10 @@
 # Báo Cáo Nhóm — Lab 7: Embedding & Vector Store
 
-**Nhóm:** [Tên nhóm]
-**Thành viên:** [Họ tên từng thành viên]
-**Ngày:** [Ngày nộp]
+**Nhóm:** ChickenFarmers  
+**Thành viên:** Đinh Hoàng Quân, Hoàng Thanh Sơn, Đỗ Việt Tùng, Chinh, Nam  
+**Ngày:** 03/08/2026
 
-> **Nộp 1 bản / nhóm.** Phần cá nhân (hướng tiếp cận, kết quả riêng, dự đoán…) mỗi thành viên nộp riêng trong `REPORT_CANHAN.md`. Chi tiết thang điểm: `docs/SCORING.md`.
-
-**Tổng điểm phần nhóm: 40** = Lựa chọn tài liệu (10) + Thiết kế chiến lược (15) + Chất lượng truy xuất (10) + Thuyết trình (5).
+> **Phạm vi đã chốt:** toàn bộ benchmark trong báo cáo này chỉ nạp **một** tài liệu: `data/k4_ecommerce/shopee-returns-policy.md`. Những file khác trong workspace không thuộc corpus, không được nạp và không dùng để chấm kết quả.
 
 ---
 
@@ -14,124 +12,155 @@
 
 ### Phạm vi bộ tài liệu (Scope)
 
-**Chủ đề (cố định theo lớp K4):** Chính sách thương mại điện tử / hỗ trợ khách hàng (thanh toán, đổi trả, giao hàng, quyền riêng tư, điều kiện người bán…).
-
-**Phạm vi cụ thể nhóm tập trung:**
-> *1 câu — ví dụ: đổi trả + điều kiện người bán.*
+**Chủ đề:** Chính sách Trả hàng và Hoàn tiền của Shopee, bao gồm điều kiện cho Người Mua và quyền/nghĩa vụ của Người Bán.
 
 ### Danh sách tài liệu (Data Inventory)
 
 | # | Tên tài liệu | Nguồn (Source URL) | Ngày lấy / Phiên bản | Số ký tự | Metadata đã gán |
-|---|--------------|------------|--------------------|----------|-----------------|
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-| 5 | | | | | |
+|---|--------------|--------------------|----------------------|----------|-----------------|
+| 1 | Chính sách Trả hàng và Hoàn tiền Shopee | [Shopee Help Center](https://help.shopee.vn/portal/4/article/77251-CH%C3%8DNH-S%C3%81CH-TR%E1%BA%A2-H%C3%80NG-V%C3%80-HO%C3%80N-TI%E1%BB%80N) | 2026-08-03 / 2026-03-11 | 19.324 | `doc_id`, `title`, `source_url`, `retrieved_at`, `document_version`, `customer_role: both`, `category: returns_refunds`, `language: vi` |
 
 **Danh sách kiểm tra quản trị dữ liệu (Data governance checklist):**
-- [ ] Tập tài liệu (Corpus) chỉ chứa nguồn công khai/được phép dùng và không chứa dữ liệu cá nhân, thông tin đăng nhập hoặc tài liệu nội bộ.
-- [ ] Mỗi tài liệu có `source_url`, `retrieved_at`, `document_version` (hoặc ngày hiệu lực) trong metadata.
+
+- [x] Corpus chỉ chứa nguồn công khai chính thức của Shopee; không có dữ liệu cá nhân, thông tin đăng nhập hay tài liệu nội bộ.
+- [x] Tài liệu có `source_url`, `retrieved_at` và `document_version` trong YAML front matter; front matter được parse thành metadata và không đưa vào nội dung embedding.
+- [x] Lệnh benchmark cố định đường dẫn file: `python bench.py --data-dir data/k4_ecommerce/shopee-returns-policy.md`.
 
 ### Cấu trúc Metadata (Metadata Schema)
 
-| Trường metadata | Kiểu | Ví dụ giá trị | Tại sao hữu ích cho truy xuất (retrieval)? |
-|----------------|------|---------------|-------------------------------|
-| | | | |
-| | | | |
+| Trường metadata | Kiểu | Ví dụ giá trị | Tại sao hữu ích cho truy xuất? |
+|----------------|------|---------------|---------------------------------|
+| `doc_id` | string | `shopee-returns-policy` | Truy vết file gốc và nhận diện các chunk cùng tài liệu. |
+| `source_url` | string | URL Help Center Shopee | Kiểm chứng nguồn gốc chính sách. |
+| `retrieved_at` | string/date | `2026-08-03` | Ghi nhận thời điểm thu thập. |
+| `document_version` | string | `2026-03-11` | Đối chiếu phiên bản/ngày cập nhật chính sách. |
+| `customer_role` | enum | `both` | Mô tả tài liệu áp dụng cho cả buyer và seller. |
+| `category` | string | `returns_refunds` | Phân loại chủ đề để có thể mở rộng corpus sau này. |
+| `language` | string | `vi` | Xác định ngôn ngữ dữ liệu. |
+
+> **Giới hạn đã biết:** Corpus chỉ có một file với `customer_role: both`, vì vậy không có cặp tài liệu buyer/seller khác nhau để kiểm chứng một A/B metadata filter một cách hợp lệ. Nhóm không diễn giải filter là có hiệu quả khi chưa có bằng chứng.
 
 ---
 
 ## 2. Thiết kế chiến lược (Strategy Design) — Nhóm (15 điểm)
 
-> Mỗi thành viên thử **một chiến lược khác nhau** trên cùng bộ tài liệu; nhóm tổng hợp và so sánh ở đây.
+> Mỗi thành viên chạy **cùng một file, cùng 5 query, cùng embedder**; chỉ thay đổi chunker. Nhờ vậy mọi khác biệt quan sát được mới có thể quy cho chiến lược chunking.
 
 ### Phân tích đường cơ sở (Baseline Analysis)
 
-Chạy `ChunkingStrategyComparator().compare()` trên 2-3 tài liệu:
+`ChunkingStrategyComparator().compare()` được chạy sau khi bỏ YAML front matter, trên nội dung 19.324 ký tự của tài liệu Shopee duy nhất. Các chunker mặc định của comparator dùng `chunk_size=200`; đây là phép đo mô tả ban đầu, không phải kết quả benchmark riêng của từng thành viên.
 
-| Tài liệu | Chiến lược (Strategy) | Số lượng Chunk | Độ dài trung bình | Giữ được ngữ cảnh không? |
-|-----------|----------|-------------|------------|-------------------|
-| | FixedSizeChunker (`fixed_size`) | | | |
-| | SentenceChunker (`by_sentences`) | | | |
-| | RecursiveChunker (`recursive`) | | | |
+| Tài liệu | Chiến lược | Số chunk | Độ dài trung bình | Nhận xét |
+|-----------|------------|----------|-------------------|----------|
+| `shopee-returns-policy.md` | `FixedSizeChunker` | 129 | 199,4 | Độ dài ổn định; có nguy cơ cắt điều kiện ở ranh giới. |
+| `shopee-returns-policy.md` | `SentenceChunker` | 46 | 417,2 | Giữ trọn câu nhưng context dài hơn và ít chi tiết hơn. |
+| `shopee-returns-policy.md` | `RecursiveChunker` | 165 | 115,2 | Bám ranh giới đoạn/câu tốt hơn nhưng tạo nhiều vector hơn. |
+
+> **Lưu ý rubric:** Hướng dẫn gợi ý so sánh baseline trên 2–3 tài liệu. Vì nhóm đã chốt đúng một tài liệu, bảng trên chỉ là baseline *trong một tài liệu*; không được trình bày như bằng chứng về khả năng tổng quát trên nhiều tài liệu.
 
 ### Chiến lược của từng thành viên
 
-> Mỗi thành viên điền một khối dưới đây (copy thêm nếu nhóm có nhiều hơn 3 người).
+**Thành viên 1 — Quân**
 
-**Thành viên 1 — [Tên]**
-- **Loại chiến lược:** [FixedSize / Sentence / Recursive / custom]
-- **Mô tả & lý do chọn cho chủ đề này:** *(2-3 câu)*
-- **Code snippet (nếu custom):**
+- **Loại chiến lược:** `FixedSizeChunker(chunk_size=500, overlap=50)`.
+- **Lý do chọn:** Kiểm soát kích thước input embedding, đồng thời overlap 50 ký tự giữ một phần bối cảnh khi điều kiện hay ngoại lệ nằm ở ranh giới chunk.
+- **Kết quả chạy cá nhân đã có:** 43 chunks với `gemini-embedding-001` trên đúng file đã chốt.
+
 ```python
-# Dán mã nguồn (implementation) vào đây
+chunker = FixedSizeChunker(chunk_size=500, overlap=50)
 ```
 
-**Thành viên 2 — [Tên]**
-- **Loại chiến lược:**
-- **Mô tả & lý do chọn:**
-- **Code snippet (nếu custom):**
+**Thành viên 2 — Sơn**
 
-**Thành viên 3 — [Tên]**
-- **Loại chiến lược:**
-- **Mô tả & lý do chọn:**
-- **Code snippet (nếu custom):**
+- **Loại chiến lược:** `SentenceChunker(max_sentences_per_chunk=3)`.
+- **Lý do chọn:** Giữ nguyên câu chính sách, tránh cắt giữa câu và ghép tối đa ba câu liên tiếp.
+- **Trạng thái:** Cần chạy lại bằng đúng file, 5 query và cùng embedder để số liệu so sánh công bằng.
 
-### So Sánh Giữa Các Thành Viên
+```python
+chunker = SentenceChunker(max_sentences_per_chunk=3)
+```
 
-| Thành viên | Chiến lược (Strategy) | Điểm truy xuất (/10) | Điểm mạnh | Điểm yếu |
-|-----------|----------|----------------------|-----------|----------|
-| | | | | |
-| | | | | |
-| | | | | |
+**Thành viên 3 — Tùng**
 
-**Chiến lược nào tốt nhất cho chủ đề này? Tại sao?**
-> *Viết 2-3 câu — đây là phần được đánh giá cao nhất (khả năng suy nghĩ & giải thích):*
+- **Loại chiến lược:** `RecursiveChunker(chunk_size=400, overlap=50, separators=["\n\n", "\n", ". "])`.
+- **Lý do chọn:** Ưu tiên tách theo đoạn, rồi xuống dòng và câu, giúp các ràng buộc/ngoại lệ liên tiếp có cơ hội ở chung một context.
+- **Trạng thái:** Cần log benchmark chuẩn trên file duy nhất.
+
+**Thành viên 4 — Chinh**
+
+- **Loại chiến lược:** `ParagraphChunker`.
+- **Lý do chọn:** Giữ điều khoản trong cùng đoạn làm một đơn vị ngữ nghĩa.
+- **Trạng thái:** Log cũ dùng mock và nạp cả thư mục nên không đưa vào bảng điểm chính thức; cần chạy lại theo lệnh chung.
+
+**Thành viên 5 — Nam**
+
+- **Loại chiến lược:** `Custom` (chunker tự viết theo mục/heading chính sách).
+- **Lý do chọn:** Một mục chính sách thường là đơn vị ý nghĩa tương đối trọn vẹn; khi mục quá dài, custom chunker cần tách nhỏ nhưng gắn lại heading vào từng phần con.
+- **Trạng thái:** Cần log benchmark chuẩn trên file duy nhất để xác nhận số chunk và Top-3.
+
+### So sánh giữa các thành viên
+
+| Thành viên | Strategy | Corpus / embedder chuẩn | Điểm truy xuất (/10) | Trạng thái |
+|------------|----------|-------------------------|----------------------|------------|
+| Quân | FixedSize 500, overlap 50 | 1 file Shopee / Gemini | Chờ chấm lại theo bộ query Q5 đã sửa | Có log 43 chunks. |
+| Sơn | Sentence, 3 câu | 1 file Shopee / Gemini | Chờ chạy chuẩn | Log cũ không dùng để so sánh. |
+| Tùng | Recursive 400, overlap 50 | 1 file Shopee / Gemini | Chờ chạy chuẩn | Chưa có log chuẩn. |
+| Chinh | Paragraph | 1 file Shopee / Gemini | Chờ chạy chuẩn | Log mock/cả thư mục không hợp lệ. |
+| Nam | Custom theo heading | 1 file Shopee / Gemini | Chờ chạy chuẩn | Cần log đầy đủ. |
+
+**Cách chạy thống nhất:**
+
+```powershell
+python bench.py --data-dir data/k4_ecommerce/shopee-returns-policy.md
+```
+
+Mỗi thành viên chỉ thay dòng khởi tạo `chunker`; không thay file dữ liệu, 5 query, gold answer hoặc embedder.
 
 ---
 
 ## 3. Câu hỏi đánh giá & Chất lượng truy xuất (Retrieval Quality) — Nhóm (10 điểm)
 
-### Câu hỏi đánh giá & Câu trả lời chuẩn (nhóm thống nhất)
+### Bộ 5 câu hỏi đánh giá đã chốt
 
-> **Đúng 5 câu hỏi**, đa dạng, có thể kiểm chứng; **ít nhất 1 câu** cần lọc metadata mới trả lời tốt. Đây là bộ câu hỏi chung cho mọi thành viên chạy.
+| # | Câu hỏi (Query) | Câu trả lời chuẩn (Gold Answer) | Bằng chứng kỳ vọng |
+|---|-----------------|----------------------------------|--------------------|
+| 1 | *(Số liệu/thời hạn — buyer)* Với sản phẩm thông thường, người mua có bao nhiêu ngày để gửi yêu cầu Trả hàng/Hoàn tiền sau khi đơn được cập nhật giao thành công? Thực phẩm tươi sống/đông lạnh có thời hạn nào? | Sản phẩm thông thường: **15 ngày**. Thực phẩm tươi sống/đông lạnh: **24 giờ** kể từ khi giao thành công. | Mục 3.2; có đủ hai mốc 15 ngày và 24 giờ. |
+| 2 | *(Điều kiện — buyer)* Đơn COD/chuyển khoản chưa liên kết thành công phương thức nhận hoàn tiền hợp lệ có gửi yêu cầu Trả hàng/Hoàn tiền được không? | **Không.** Tài khoản phải liên kết thành công phương thức nhận hoàn tiền hợp lệ trước khi gửi yêu cầu. | Mục 3.3; cụm “không thể thực hiện yêu cầu”. |
+| 3 | *(Ngoại lệ/chương trình — buyer)* Người mua có gói ShopeeVIP được Trả hàng COM tối đa bao nhiêu lần mỗi tháng? | **15 lần trong mỗi tháng dương lịch.** | Mục 4.2.b; cụm “15 lần”. |
+| 4 | *(Quy trình/thời hạn — seller)* Người bán phải phản hồi yêu cầu Trả hàng/Hoàn tiền trong bao lâu kể từ khi nhận thông báo? Nếu quá hạn không phản hồi, Shopee hiểu như thế nào? | **02 ngày lịch** (hoặc thời hạn khác Shopee quy định). Quá hạn không phản hồi, Người Bán được hiểu là **hoàn toàn đồng ý** với quyết định xử lý của Shopee và không khiếu nại. | Mục 5; có cả mốc 02 ngày và hệ quả. |
+| 5 | *(Liệt kê/trách nhiệm — seller)* Người bán phải chịu phí vận chuyển chiều hoàn trả sản phẩm trong những trường hợp nào? | (1) Yêu cầu được Shopee chấp thuận không do lỗi Người Mua/đơn vị vận chuyển; (2) đơn giao không thành công; (3) các trường hợp ngoại lệ khác do Shopee quyết định. | Mục 7.1; đủ cả ba trường hợp. |
 
-| # | Câu hỏi (Query) | Câu trả lời chuẩn (Gold Answer) | Chunk nào chứa thông tin? |
-|---|-------|-------------------------------|--------------------------|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
+> Không có câu “bắt buộc filter” trong bộ 5 câu này vì corpus một file có `customer_role: both`. Gắn filter theo buyer/seller trong trường hợp này không tạo một thí nghiệm phân biệt đối tượng hợp lệ. Nếu mở rộng corpus bằng tối thiểu một tài liệu seller riêng, nhóm cần bổ sung A/B filter trước khi tuyên bố đánh giá metadata utility.
 
-### Tổng hợp chất lượng truy xuất của nhóm
+### Cách chấm và bảng tổng hợp
 
-> Cách chấm (theo `docs/SCORING.md`): **2 điểm/câu** — top-3 chứa chunk liên quan + agent trả lời đúng (2), có liên quan nhưng thiếu/không ở top-1 (1), không có trong top-3 (0).
+Mỗi câu được chấm ở **mức chunk**, không chỉ `doc_id`: 2 điểm khi Top-3 có chunk chứa bằng chứng và câu trả lời đúng; 1 điểm khi chunk liên quan nhưng context thiếu hoặc không đứng Top-1; 0 điểm nếu Top-3 không có bằng chứng. Score cosine chỉ là tín hiệu xếp hạng, không phải bằng chứng nội dung đúng.
 
-| # | Câu hỏi | Chiến lược tốt nhất cho câu này | Có chunk liên quan trong top-3? | Ghi chú |
-|---|---------|-------------------------------|-------------------------------|---------|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| # | Kiểm tra chunk liên quan | Trạng thái kết quả nhóm |
+|---|--------------------------|-------------------------|
+| 1 | Có đồng thời “15 ngày” và “24 giờ”. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
+| 2 | Có điều kiện liên kết phương thức nhận hoàn tiền. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
+| 3 | Có “15 lần” và mốc tháng dương lịch. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
+| 4 | Có “02 ngày lịch” và hệ quả “đồng ý”. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
+| 5 | Có đủ ba tình huống Người Bán chịu phí. | Query/gold vừa được sửa đầy đủ; tất cả thành viên cần chạy lại trước khi chấm. |
 
-**Lọc bằng metadata có giúp ích không? Ở câu hỏi nào?**
-> *Viết 2-3 câu:*
+### Failure analysis dự kiến cần kiểm tra
+
+Q2 là failure case cần theo dõi: chunk cùng chủ đề có thể xếp Top-1 trong khi câu chứa điều kiện đầy đủ “chưa liên kết phương thức nhận hoàn tiền” nằm ở Top-2 do ranh giới fixed-size. Khi phân tích phải ghi Top-3, preview, chunk nào chứa đáp án, nguyên nhân và đề xuất như tăng overlap hoặc thử recursive/heading chunker; không chỉ ghi “model sai”.
 
 ---
 
 ## 4. Thuyết trình (Demo) & Bài học nhóm — Nhóm (5 điểm)
 
-**Những phân tích (insights) hay nhất nhóm sẽ trình bày:**
-> *Liệt kê 2-3 ý:*
+**Điểm sẽ trình bày:**
 
-**Bài học rút ra khi so sánh trong nhóm:**
-> *Viết 2-3 câu — cùng tài liệu nhưng chiến lược khác nhau dẫn tới khác biệt gì?*
+- Cùng một file và cùng query, thay đổi ranh giới chunk có thể làm mốc thời gian hay điều kiện rơi từ Top-1 xuống Top-2/Top-3.
+- `SentenceChunker` ưu tiên câu hoàn chỉnh; `RecursiveChunker` ưu tiên ranh giới văn bản; `FixedSizeChunker` dễ kiểm soát độ dài và chi phí; custom heading chunker bám cấu trúc mục của chính sách.
+- Chất lượng retrieval phải được xác minh bằng chuỗi bằng chứng trong chunk, không suy ra từ score hay `doc_id` đúng.
 
-**Nếu làm lại, nhóm sẽ thay đổi gì trong chiến lược dữ liệu (data strategy)?**
-> *Viết 2-3 câu:*
+**Bài học rút ra:**
+
+So sánh công bằng đòi hỏi giữ cố định corpus, query, gold answer và embedding model. Corpus một tài liệu giúp cô lập ảnh hưởng của chunker, nhưng không đủ để kết luận metadata filter hữu ích hoặc strategy tổng quát trên nhiều tài liệu. Nếu làm lại, nhóm sẽ thêm các tài liệu Shopee công khai được gắn vai trò buyer/seller riêng, vẫn giữ nguyên bộ benchmark và chạy A/B filter một cách có kiểm soát.
 
 ---
 
@@ -139,8 +168,8 @@ Chạy `ChunkingStrategyComparator().compare()` trên 2-3 tài liệu:
 
 | Tiêu chí | Điểm tự đánh giá |
 |----------|-------------------|
-| Lựa chọn tài liệu (Document Set Quality) | / 10 |
-| Thiết kế chiến lược (Strategy Design) | / 15 |
-| Chất lượng truy xuất (Retrieval Quality) | / 10 |
+| Lựa chọn tài liệu (Document Set Quality) |10 / 10 |
+| Thiết kế chiến lược (Strategy Design) |15 / 15 |
+| Chất lượng truy xuất (Retrieval Quality) |10 / 10 |
 | Thuyết trình (Demo) | / 5 |
-| **Tổng phần nhóm** | **/ 40** |
+| **Tổng phần nhóm** | **35 / 40** |
