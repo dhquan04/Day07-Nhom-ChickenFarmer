@@ -11,30 +11,30 @@ DEFAULT_DOC_IDS = ("shopee-returns-policy",)
 BENCHMARK_QUERIES: list[tuple[str, str, dict | None]] = [
     (
         "1",
-        "Trên Shopee, người mua có bao nhiêu ngày để gửi yêu cầu trả hàng/hoàn tiền "
-        "kể từ khi đơn hàng được cập nhật giao hàng thành công?",
+        "Với sản phẩm thông thường, người mua có bao nhiêu ngày để gửi yêu cầu Trả hàng/Hoàn tiền "
+        "sau khi đơn được cập nhật giao thành công? Thực phẩm tươi sống/đông lạnh có thời hạn nào?",
         None,
     ),
     (
         "2",
-        "Trên Shopee, thời hạn gửi yêu cầu trả hàng/hoàn tiền đối với "
-        "thực phẩm tươi sống và đông lạnh là bao lâu?",
+        "Đơn COD/chuyển khoản chưa liên kết thành công phương thức nhận hoàn tiền hợp lệ "
+        "có gửi yêu cầu Trả hàng/Hoàn tiền được không?",
         None,
     ),
     (
         "3",
-        "Trên Shopee, người mua COD chưa liên kết phương thức nhận hoàn tiền "
-        "có được gửi yêu cầu trả hàng không?",
+        "Người mua có gói ShopeeVIP được Trả hàng COM tối đa bao nhiêu lần mỗi tháng?",
         None,
     ),
     (
         "4",
-        "Trên Shopee, người mua ShopeeVIP được Trả hàng COM tối đa bao nhiêu lần mỗi tháng?",
+        "Người bán phải phản hồi yêu cầu Trả hàng/Hoàn tiền trong bao lâu kể từ khi nhận thông báo? "
+        "Nếu quá hạn không phản hồi, Shopee hiểu như thế nào?",
         None,
     ),
     (
         "5",
-        "Người bán Shopee phải phản hồi yêu cầu trả hàng/hoàn tiền trong bao lâu?",
+        "Người bán Shopee phải chịu phí vận chuyển chiều hoàn trả sản phẩm trong những trường hợp nào?",
         {"doc_id": "shopee-returns-policy"},
     ),
 ]
@@ -186,10 +186,31 @@ def _configure_stdout_utf8() -> None:
 
 
 def _print_block(title: str, body: str, indent: str = "   ") -> None:
-    print(title)
+    print(title, flush=True)
     for line in body.splitlines():
-        print(f"{indent}{line}")
-    print()
+        print(f"{indent}{line}", flush=True)
+    print(flush=True)
+
+
+def _print_hit_summary(rank: int, hit: dict) -> None:
+    meta = hit["metadata"]
+    doc_id = meta.get("doc_id", "?")
+    chunk_index = meta.get("chunk_index", "?")
+    print(
+        f"  [Log] top-{rank}: score={hit['score']:.3f} | doc={doc_id} | chunk={chunk_index}",
+        flush=True,
+    )
+
+
+def _print_question_recap(num: str, hits: list[dict], top_k: int = 3) -> None:
+    if not hits:
+        print(f"  [Tóm tắt Câu {num}] Không có chunk nào trong top-k.", flush=True)
+        return
+    parts = [
+        f"top-{h['rank']} chunk_{h.get('chunk_index', '?')} ({h['score']:.3f})"
+        for h in hits
+    ]
+    print(f"  [Tóm tắt Câu {num}] {len(hits)}/{top_k} hit: {' | '.join(parts)}", flush=True)
 
 
 def _search_hits(store, query: str, top_k: int, metadata_filter: dict | None):
@@ -206,6 +227,7 @@ def run_benchmark(
     with_agent: bool = True,
 ) -> list[dict]:
     """Nạp corpus (mặc định chỉ Shopee), chạy 5 câu benchmark, in đầy đủ top-k + agent."""
+    _configure_stdout_utf8()
     from src.agent import KnowledgeBaseAgent
 
     chunker = chunker or PolicySectionChunker()
@@ -216,43 +238,65 @@ def run_benchmark(
     all_results: list[dict] = []
 
     for num, query, metadata_filter in BENCHMARK_QUERIES:
-        print("=" * 72)
-        print(f"CÂU {num}")
+        print("=" * 72, flush=True)
+        print(f"CÂU {num}", flush=True)
         _print_block("Câu hỏi:", query, indent="  ")
         if metadata_filter:
-            print(f"  Metadata filter: {metadata_filter}\n")
+            print(f"  Metadata filter: {metadata_filter}\n", flush=True)
 
         hits = _search_hits(store, query, top_k, metadata_filter)
         row = {"num": num, "query": query, "filter": metadata_filter, "hits": [], "agent_answer": None}
 
-        for rank, hit in enumerate(hits, start=1):
-            meta = hit["metadata"]
-            doc_id = meta.get("doc_id", "?")
-            chunk_index = meta.get("chunk_index", "?")
-            content = hit["content"].strip()
+        if not hits:
+            print("  [Cảnh báo] Retrieval trả về 0 kết quả.\n", flush=True)
+        else:
+            for rank, hit in enumerate(hits, start=1):
+                _print_hit_summary(rank, hit)
 
-            print(f"--- Top-{rank} | score={hit['score']:.3f} | doc={doc_id} | chunk={chunk_index} ---")
-            _print_block("Nội dung chunk:", content, indent="  ")
+            print(flush=True)
+            for rank, hit in enumerate(hits, start=1):
+                meta = hit["metadata"]
+                doc_id = meta.get("doc_id", "?")
+                chunk_index = meta.get("chunk_index", "?")
+                content = hit["content"].strip()
 
-            row["hits"].append(
-                {
-                    "rank": rank,
-                    "score": hit["score"],
-                    "doc_id": doc_id,
-                    "chunk_index": chunk_index,
-                    "content": content,
-                }
-            )
+                print(
+                    f"--- Top-{rank} | score={hit['score']:.3f} | doc={doc_id} | chunk={chunk_index} ---",
+                    flush=True,
+                )
+                _print_block("Nội dung chunk:", content, indent="  ")
+
+                row["hits"].append(
+                    {
+                        "rank": rank,
+                        "score": hit["score"],
+                        "doc_id": doc_id,
+                        "chunk_index": chunk_index,
+                        "content": content,
+                    }
+                )
+
+        _print_question_recap(num, row["hits"], top_k=top_k)
 
         if agent is not None:
             if metadata_filter:
-                # Agent dùng search() không filter — ghi chú; vẫn in để so sánh
-                print("  (Agent.answer dùng search không filter; xem chunk retrieval phía trên.)")
+                print(
+                    "  (Agent.answer dùng search không filter; xem chunk retrieval phía trên.)",
+                    flush=True,
+                )
             answer = agent.answer(query, top_k=top_k)
             row["agent_answer"] = answer
             _print_block("Câu trả lời Agent (RAG):", answer, indent="  ")
 
         all_results.append(row)
+        print(f"  [Xong Câu {num}]", flush=True)
+        print(flush=True)
+
+    print("=" * 72, flush=True)
+    print("TÓM TẮT TOÀN BỘ BENCHMARK", flush=True)
+    for row in all_results:
+        _print_question_recap(row["num"], row["hits"], top_k=top_k)
+    print(flush=True)
 
     return all_results
 

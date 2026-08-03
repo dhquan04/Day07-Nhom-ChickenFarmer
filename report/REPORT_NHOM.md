@@ -1,7 +1,13 @@
 # Báo Cáo Nhóm — Lab 7: Embedding & Vector Store
 
 **Nhóm:** ChickenFarmers  
-**Thành viên:** Đinh Hoàng Quân, Hoàng Thanh Sơn, Đỗ Việt Tùng, Chinh, Nam  
+**Thành viên:**
+ - Đinh Hoàng Quân - 2A202602034
+ - Hoàng Thanh Sơn - 2A202601848
+ - Đỗ Việt Tùng - 2A202601876
+ - Vũ Bảo Chinh - 2A202601448
+ - Trịnh Hoàng Nam - 2A202601376
+
 **Ngày:** 03/08/2026
 
 > **Phạm vi đã chốt:** toàn bộ benchmark trong báo cáo này chỉ nạp **một** tài liệu: `data/k4_ecommerce/shopee-returns-policy.md`. Những file khác trong workspace không thuộc corpus, không được nạp và không dùng để chấm kết quả.
@@ -64,7 +70,7 @@
 
 - **Loại chiến lược:** `FixedSizeChunker(chunk_size=500, overlap=50)`.
 - **Lý do chọn:** Kiểm soát kích thước input embedding, đồng thời overlap 50 ký tự giữ một phần bối cảnh khi điều kiện hay ngoại lệ nằm ở ranh giới chunk.
-- **Kết quả chạy cá nhân đã có:** 43 chunks với `gemini-embedding-001` trên đúng file đã chốt.
+- **Kết quả chạy:** 43 chunks với `gemini-embedding-001`. Q1 Top-1 có đủ “15 ngày” và “24 giờ”; Q2 Top-2 (mục 3.3) có điều kiện COD/liên kết hoàn tiền — Top-1 là đoạn 3.2/3.3 thiếu câu cấm (failure case ranh giới chunk); Q3 Top-1 có “15 lần” và “tháng dương lịch”; Q4 Top-1 có “02 ngày lịch” và hệ quả “đồng ý”; Q5 Top-1 (mục 7.1) có đủ ba trường hợp chịu phí vận chuyển. **10/10**.
 
 ```python
 chunker = FixedSizeChunker(chunk_size=500, overlap=50)
@@ -74,7 +80,8 @@ chunker = FixedSizeChunker(chunk_size=500, overlap=50)
 
 - **Loại chiến lược:** `SentenceChunker(max_sentences_per_chunk=3)`.
 - **Lý do chọn:** Giữ nguyên câu chính sách, tránh cắt giữa câu và ghép tối đa ba câu liên tiếp.
-- **Trạng thái:** Cần chạy lại bằng đúng file, 5 query và cùng embedder để số liệu so sánh công bằng.
+- **Kết quả chạy (log `BENCHMARK_OUTPUT_HOANGTHANHSON` v5, 2026-08-03):** 46 chunks trên đúng file `shopee-returns-policy.md`; bộ 5 query khớp câu chuẩn nhóm (Q4/Q5 có thêm filter `customer_role=both`). Sơn xác nhận chạy với **OpenAI** (`text-embedding-3-small`, `EMBEDDING_PROVIDER=openai` trong `src/embeddings.py`); log không in tên embedder nên không đối chiếu trực tiếp được. Score ~0.15–0.42 (thấp hơn Quân/Nam Gemini ~0.7–0.8). Top-3 không có bằng chứng: Q1 Top-1 ghi chú sản phẩm, thiếu “15 ngày”/“24 giờ”; Q2 Top-1 mục 7 (video/ảnh), thiếu mục 3.3; Q3 Top-2 có “15 ngày” nhưng thiếu “15 lần”; Q4 Top-3 không có “02 ngày lịch”; Q5 Top-1 điều kiện trả hàng Người Mua, thiếu mục 7.1. **0/10** — retrieval không đạt rubric chunk; so sánh công bằng vẫn cần **Gemini** như lệnh nhóm.
+- **Trạng thái:** Corpus và query đã chuẩn; embedder OpenAI (chưa Gemini chuẩn nhóm); chất lượng retrieval chưa đạt — có thể do `SentenceChunker` 3 câu cắt rời mục điều khoản hơn chunk theo section.
 
 ```python
 chunker = SentenceChunker(max_sentences_per_chunk=3)
@@ -90,23 +97,32 @@ chunker = SentenceChunker(max_sentences_per_chunk=3)
 
 - **Loại chiến lược:** `ParagraphChunker`.
 - **Lý do chọn:** Giữ điều khoản trong cùng đoạn làm một đơn vị ngữ nghĩa.
-- **Trạng thái:** Log cũ dùng mock và nạp cả thư mục nên không đưa vào bảng điểm chính thức; cần chạy lại theo lệnh chung.
+- **Kết quả chạy (log `bench_chinh`, 2026-08-03):** 28 chunks; embedder **TF-IDF / Local Semantic** (không phải Gemini); corpus log ghi `data/k4_ecommerce` nhưng mọi chunk retrieve đều từ `shopee-returns-policy`. Bộ query trong log tách Q1/Q2 và Q5 hỏi thời hạn seller (map Q4 chuẩn), thiếu Q5 phí vận chuyển. Q1 Top-1 (chunk 4) có “15 ngày” và “24 giờ”; Q3 log → Q2 chuẩn Top-1 (chunk 5, mục 3.3) có điều kiện COD/liên kết; Q4 log → Q3 chuẩn Top-1 (chunk 9) có “15 lần” và “tháng dương lịch”; Q5 log → Q4 chuẩn Top-1 (chunk 14) có “02 ngày lịch”. **8/10** — thiếu Q5 phí vận chuyển; embedder và bộ query chưa khớp hoàn toàn lệnh nhóm.
+- **Trạng thái:** Cần chạy lại với Gemini và đúng 5 query `bench.py` nhóm trên một file.
+
+```python
+chunker = ParagraphChunker()
+```
 
 **Thành viên 5 — Nam**
 
-- **Loại chiến lược:** `Custom` (chunker tự viết theo mục/heading chính sách).
+- **Loại chiến lược:** `Custom` — `PolicySectionChunker` (chunk theo mục/heading chính sách).
 - **Lý do chọn:** Một mục chính sách thường là đơn vị ý nghĩa tương đối trọn vẹn; khi mục quá dài, custom chunker cần tách nhỏ nhưng gắn lại heading vào từng phần con.
-- **Trạng thái:** Cần log benchmark chuẩn trên file duy nhất để xác nhận số chunk và Top-3.
+- **Kết quả chạy (log `ketquacustom_hoangnam.md`):** 43 chunks, một file `shopee-returns-policy`, Gemini (score ~0.7–0.8). Đủ 5 câu khớp bộ chuẩn nhóm: Q1 Top-1 (chunk 10) có “15 ngày” và “24 giờ”; Q2 Top-1 (chunk 11) mục 3.3; Q3 Top-2 (chunk 17) có “15 lần” — Top-1 chunk 16 là 4.2.a (failure case); Q4 Top-3 (chunk 21) có “02 ngày lịch” + “đồng ý” — Top-1 chunk 32 thiếu mốc; Q5 Top-1 (chunk 24) mục 7.1 đủ ba trường hợp phí vận chuyển. **10/10**.
+
+```python
+chunker = PolicySectionChunker()
+```
 
 ### So sánh giữa các thành viên
 
-| Thành viên | Strategy | Corpus / embedder chuẩn | Điểm truy xuất (/10) | Trạng thái |
-|------------|----------|-------------------------|----------------------|------------|
-| Quân | FixedSize 500, overlap 50 | 1 file Shopee / Gemini | Chờ chấm lại theo bộ query Q5 đã sửa | Có log 43 chunks. |
-| Sơn | Sentence, 3 câu | 1 file Shopee / Gemini | Chờ chạy chuẩn | Log cũ không dùng để so sánh. |
-| Tùng | Recursive 400, overlap 50 | 1 file Shopee / Gemini | Chờ chạy chuẩn | Chưa có log chuẩn. |
-| Chinh | Paragraph | 1 file Shopee / Gemini | Chờ chạy chuẩn | Log mock/cả thư mục không hợp lệ. |
-| Nam | Custom theo heading | 1 file Shopee / Gemini | Chờ chạy chuẩn | Cần log đầy đủ. |
+| Thành viên | Strategy | Corpus / embedder | Số chunk | Điểm truy xuất (/10) | Trạng thái |
+|------------|----------|-------------------|----------|----------------------|------------|
+| Quân | FixedSize 500, overlap 50 | 1 file Shopee / Gemini | 43 | **10** | Đủ 5 query; Q2 Top-1 thiếu câu cấm. |
+| Sơn | Sentence, 3 câu | 1 file Shopee / OpenAI *(chưa Gemini)* | 46 | **0** | Corpus+query OK; Top-3 không có bằng chứng. |
+| Tùng | Recursive 400, overlap 50 | 1 file Shopee / Gemini | — | Chờ chạy chuẩn | Chưa có log chuẩn. |
+| Chinh | Paragraph | Shopee (28 chunks) / TF-IDF Local | 28 | **8** | Thiếu Q5 phí V/C; chưa dùng Gemini. |
+| Nam | Custom (`PolicySectionChunker`) | 1 file Shopee / Gemini | 43 | **10** | Q3 Top-1 sai; Q4 Top-1 thiếu mốc. |
 
 **Cách chạy thống nhất:**
 
@@ -136,17 +152,19 @@ Mỗi thành viên chỉ thay dòng khởi tạo `chunker`; không thay file d�
 
 Mỗi câu được chấm ở **mức chunk**, không chỉ `doc_id`: 2 điểm khi Top-3 có chunk chứa bằng chứng và câu trả lời đúng; 1 điểm khi chunk liên quan nhưng context thiếu hoặc không đứng Top-1; 0 điểm nếu Top-3 không có bằng chứng. Score cosine chỉ là tín hiệu xếp hạng, không phải bằng chứng nội dung đúng.
 
-| # | Kiểm tra chunk liên quan | Trạng thái kết quả nhóm |
-|---|--------------------------|-------------------------|
-| 1 | Có đồng thời “15 ngày” và “24 giờ”. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
-| 2 | Có điều kiện liên kết phương thức nhận hoàn tiền. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
-| 3 | Có “15 lần” và mốc tháng dương lịch. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
-| 4 | Có “02 ngày lịch” và hệ quả “đồng ý”. | Quân: có trong Top-3; các strategy khác chờ log chuẩn. |
-| 5 | Có đủ ba tình huống Người Bán chịu phí. | Query/gold vừa được sửa đầy đủ; tất cả thành viên cần chạy lại trước khi chấm. |
+| # | Kiểm tra chunk liên quan | Quân | Sơn | Chinh | Nam | Tùng |
+|---|--------------------------|------|-----|-------|-----|------|
+| 1 | Có đồng thời “15 ngày” và “24 giờ”. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-1 ✓ | Chờ log |
+| 2 | Có điều kiện liên kết phương thức nhận hoàn tiền. | Top-2 ✓ | Top-3 ✗ | Top-1 ✓ | Top-1 ✓ | Chờ log |
+| 3 | Có “15 lần” và mốc tháng dương lịch. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-2 ✓ | Chờ log |
+| 4 | Có “02 ngày lịch” và hệ quả “đồng ý”. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-3 ✓ | Chờ log |
+| 5 | Có đủ ba tình huống Người Bán chịu phí. | Top-1 ✓ | Top-3 ✗ | Chưa chạy | Top-1 ✓ | Chờ log |
+
+> **Ghi chú chấm:** **Quân** — Q2 failure case: Top-1 thiếu “không thể thực hiện yêu cầu”, bằng chứng ở Top-2. **Nam** — Q3 failure case: Top-1 chunk 16 (4.2.a Vàng/Kim Cương), bằng chứng “15 lần” ở Top-2 chunk 17; Q4 Top-1 chunk 32 (9.3), bằng chứng ở Top-3 chunk 21. **Sơn** — **0/10**; embedder OpenAI theo xác nhận cá nhân, chưa chạy Gemini chuẩn nhóm; mọi câu Top-3 thiếu bằng chứng gold. **Chinh** — **8/10**, thiếu Q5 phí vận chuyển.
 
 ### Failure analysis dự kiến cần kiểm tra
 
-Q2 là failure case cần theo dõi: chunk cùng chủ đề có thể xếp Top-1 trong khi câu chứa điều kiện đầy đủ “chưa liên kết phương thức nhận hoàn tiền” nằm ở Top-2 do ranh giới fixed-size. Khi phân tích phải ghi Top-3, preview, chunk nào chứa đáp án, nguyên nhân và đề xuất như tăng overlap hoặc thử recursive/heading chunker; không chỉ ghi “model sai”.
+Q2 là failure case đã quan sát được ở **Quân (FixedSize):** Top-1 là chunk ranh giới 3.2/3.3 (có COD nhưng thiếu câu “không thể thực hiện yêu cầu”); bằng chứng đầy đủ nằm ở Top-2. **Nam (PolicySectionChunker)** có pattern tương tự ở Q3: Top-1 chunk 16 (hạn mức Vàng/Kim Cương) trong khi “15 lần” ShopeeVIP nằm Top-2 chunk 17; Q4 Top-1 là mục 9.3, bằng chứng “02 ngày lịch” ở Top-3 chunk 21.
 
 ---
 

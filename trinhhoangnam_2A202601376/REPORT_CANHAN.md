@@ -69,7 +69,7 @@ Giải thích cách tiếp cận của bạn khi lập trình (implement) các p
 ### Chiến lược custom — `PolicySectionChunker` (`src/bench.py`)
 
 **Hướng tiếp cận:**
-> Regex `^(?:#{1,6}\s+|\d+(?:\.\d+)*[a-z]?\.\s+)` tách theo tiêu đề Markdown hoặc mục đánh số (`1.`, `3.2.`, `4.2.b`). Mỗi chunk = một mục + nội dung con; mục > `max_chunk_size` (1200) thì tách thêm theo đoạn trống. Benchmark qua `run_benchmark()` — chỉ nạp `shopee-returns-policy`, `EMBEDDING_PROVIDER=local`.
+> Regex `^(?:#{1,6}\s+|\d+(?:\.\d+)*[a-z]?\.\s+)` tách theo tiêu đề Markdown hoặc mục đánh số (`1.`, `3.2.`, `4.2.b`). Mỗi chunk = một mục + nội dung con; mục > `max_chunk_size` (1200) thì tách thêm theo đoạn trống. Benchmark qua `run_benchmark()` — chỉ nạp `shopee-returns-policy`, embedder `gemini-embedding-001` (theo lệnh nhóm).
 
 ---
 
@@ -156,22 +156,22 @@ tests/test_solution.py::TestEmbeddingStoreDeleteDocument::test_delete_returns_tr
 
 ## 5. Kết quả truy xuất của tôi (Competition Results) — Cá nhân (10 điểm)
 
-**Chiến lược:** `PolicySectionChunker` | **Corpus:** chỉ `shopee-returns-policy` (43 chunks) | **Embedder:** `LocalEmbedder` (`paraphrase-multilingual-MiniLM-L12-v2`) | **Chạy:** `python -m src.bench`
+**Chiến lược:** `PolicySectionChunker` | **Corpus:** chỉ `shopee-returns-policy` (43 chunks) | **Embedder:** `gemini-embedding-001` | **Log:** `ketquacustom_hoangnam.md` | **Chạy:** `python -m src.bench`
 
 | # | Câu hỏi (Query) | Top-1 Chunk truy xuất được (tóm tắt) | Điểm Score | Có liên quan không? (Relevant) | Câu trả lời của Agent (tóm tắt) |
 |---|-------|--------------------------------|-------|-----------|------------------------|
-| 1 | Người mua Shopee có bao nhiêu ngày gửi yêu cầu trả hàng sau giao hàng thành công? | `chunk_10` — mục **3.2**: "15 (mười lăm) ngày kể từ lúc đơn hàng được cập nhật giao hàng thành công" | 0,831 | **Có** — khớp gold answer | Context có 15 ngày → agent trả lời đúng thời hạn 15 ngày |
-| 2 | Thời hạn trả hàng đối với thực phẩm tươi sống và đông lạnh? | `chunk_10` — mục **3.2** (cùng chunk câu 1): "24 giờ" cho thực phẩm tươi | 0,811 | **Có** — cùng chunk vẫn chứa "24 giờ" | Agent có thể trích 24 giờ từ cùng chunk |
-| 3 | COD chưa liên kết phương thức hoàn tiền có được gửi yêu cầu trả hàng? | `chunk_11` — mục **3.3**: phải liên kết tài khoản/Ví trước khi yêu cầu | 0,772 | **Có** — khớp "Không" | Agent trả lời không được gửi nếu chưa liên kết |
-| 4 | ShopeeVIP được Trả hàng COM tối đa bao nhiêu lần/tháng? | `chunk_17` — mục **4.2.b**: hạn mức **15 lần**/tháng dương lịch | 0,709 | **Có** — khớp gold answer | Agent trả lời 15 lần mỗi tháng |
-| 5 | Người bán phải phản hồi yêu cầu trả hàng trong bao lâu? *(filter `doc_id`)* | `chunk_32` — mục **9.3** (seller không phản hồi → hoàn tiền tự động); gold answer ở `chunk_21` rank 3 | 0,819 | **Một phần** — top-1 liên quan seller nhưng không phải "02 ngày"; `chunk_21` (mục 5) ở rank 3 (0,785) | Agent dễ nhầm sang hoàn tiền tự động thay vì "02 ngày lịch" nếu chỉ dùng top-1 |
+| 1 | Với sản phẩm thông thường, người mua có bao nhiêu ngày gửi yêu cầu Trả hàng/Hoàn tiền? Thực phẩm tươi sống/đông lạnh có thời hạn nào? | `chunk_10` — mục **3.2**: đủ **15 ngày** và **24 giờ** | 0,794 | **Có** — khớp gold answer | Agent có context đủ hai mốc thời hạn |
+| 2 | Đơn COD/chuyển khoản chưa liên kết thành công phương thức nhận hoàn tiền hợp lệ có gửi yêu cầu Trả hàng/Hoàn tiền được không? | `chunk_11` — mục **3.3**: "không thể thực hiện yêu cầu" nếu chưa liên kết | 0,675 | **Có** — khớp "Không" | Agent trả lời không được gửi nếu chưa liên kết |
+| 3 | Người mua có gói ShopeeVIP được Trả hàng COM tối đa bao nhiêu lần mỗi tháng? | `chunk_16` — mục **4.2.a** (Vàng/Kim Cương); gold answer ở `chunk_17` rank 2: **15 lần**/tháng dương lịch | 0,705 | **Có** — bằng chứng ở Top-2 | Top-1 lệch sang hạn mức khách hàng thân thiết; Top-2 có "15 lần" |
+| 4 | Người bán phải phản hồi yêu cầu Trả hàng/Hoàn tiền trong bao lâu? Nếu quá hạn không phản hồi, Shopee hiểu như thế nào? | `chunk_32` — mục **9.3** (hoàn tiền tự động); gold answer ở `chunk_21` rank 3: **02 ngày lịch** + "đồng ý" | 0,803 | **Có** — bằng chứng ở Top-3 | Top-1 thiếu mốc "02 ngày"; Top-3 mục 5 đủ cả thời hạn và hệ quả |
+| 5 | Người bán Shopee phải chịu phí vận chuyển chiều hoàn trả sản phẩm trong những trường hợp nào? | `chunk_24` — mục **7.1**: đủ ba trường hợp (chấp thuận không do lỗi buyer/VC, giao không thành công, ngoại lệ) | 0,847 | **Có** — khớp gold answer | Agent có đủ ba tình huống chịu phí vận chuyển |
 
 **Bao nhiêu câu hỏi trả về chunk có liên quan trong top-3?** **5 / 5**
 
-*(Câu 5: chunk đúng `chunk_21` ở rank 3; câu 1–4: chunk gold ở top-1.)*
+*(Theo rubric nhóm: 10/10 — mọi câu đều có bằng chứng trong Top-3; Q3 và Q4 có failure case Top-1 không phải chunk gold.)*
 
 **Điều hay nhất tôi học được từ thành viên khác / nhóm khác (qua demo):**
-> Câu 5 của tôi sai vì top-1 không phải mục 5 ("02 ngày lịch") mà là mục 9.3 — nhiều chunk cùng nhắc "người bán" nên retrieval dễ lệch. Học từ nhóm: cần metadata chi tiết hơn (ví dụ `section`) hoặc chunk nhỏ hơn theo từng nghĩa vụ, không chỉ dựa vào chia mục điều khoản.
+> Chunk theo mục điều khoản giúp Q1, Q2, Q5 đạt Top-1 đúng chunk gold, nhưng Q3 và Q4 vẫn lệch: Top-1 nhắc "Trả hàng COM"/"người bán" chung chung thay vì điều khoản cụ thể (4.2.b ShopeeVIP, mục 5). Học từ nhóm: cần kiểm tra Top-3 theo bằng chứng nội dung, không chỉ score; có thể bổ sung metadata `section` hoặc tách nhỏ mục 4.2 khi nhiều hạng mức nằm cùng heading.
 
 ---
 
@@ -183,5 +183,5 @@ tests/test_solution.py::TestEmbeddingStoreDeleteDocument::test_delete_returns_tr
 | Hướng tiếp cận của tôi (My Approach) | 9 / 10 |
 | Hoàn thiện code (Core Implementation — tests) | 30 / 30 |
 | Dự đoán độ tương tự (Similarity Predictions) | 5 / 5 |
-| Kết quả truy xuất của tôi (Competition Results) | 9 / 10 |
-| **Tổng phần cá nhân** | **58 / 60** |
+| Kết quả truy xuất của tôi (Competition Results) | 10 / 10 |
+| **Tổng phần cá nhân** | **59 / 60** |
