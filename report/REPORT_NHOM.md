@@ -80,7 +80,7 @@ chunker = FixedSizeChunker(chunk_size=500, overlap=50)
 
 - **Loại chiến lược:** `SentenceChunker(max_sentences_per_chunk=3)`.
 - **Lý do chọn:** Giữ nguyên câu chính sách, tránh cắt giữa câu và ghép tối đa ba câu liên tiếp.
-- **Kết quả chạy (log `BENCHMARK_OUTPUT_HOANGTHANHSON` v5, 2026-08-03):** 46 chunks trên đúng file `shopee-returns-policy.md`; bộ 5 query khớp câu chuẩn nhóm (Q4/Q5 có thêm filter `customer_role=both`). Sơn xác nhận chạy với **OpenAI** (`text-embedding-3-small`, `EMBEDDING_PROVIDER=openai` trong `src/embeddings.py`); log không in tên embedder nên không đối chiếu trực tiếp được. Score ~0.15–0.42 (thấp hơn Quân/Nam Gemini ~0.7–0.8). Top-3 không có bằng chứng: Q1 Top-1 ghi chú sản phẩm, thiếu “15 ngày”/“24 giờ”; Q2 Top-1 mục 7 (video/ảnh), thiếu mục 3.3; Q3 Top-2 có “15 ngày” nhưng thiếu “15 lần”; Q4 Top-3 không có “02 ngày lịch”; Q5 Top-1 điều kiện trả hàng Người Mua, thiếu mục 7.1. **0/10** — retrieval không đạt rubric chunk; so sánh công bằng vẫn cần **Gemini** như lệnh nhóm.
+- **Kết quả chạy :** 46 chunks trên đúng file `shopee-returns-policy.md`; bộ 5 query khớp câu chuẩn nhóm (Q4/Q5 có thêm filter `customer_role=both`). Sơn xác nhận chạy với **OpenAI** (`text-embedding-3-small`, `EMBEDDING_PROVIDER=openai` trong `src/embeddings.py`); log không in tên embedder nên không đối chiếu trực tiếp được. Score ~0.15–0.42 (thấp hơn Quân/Nam Gemini ~0.7–0.8). Top-3 không có bằng chứng: Q1 Top-1 ghi chú sản phẩm, thiếu “15 ngày”/“24 giờ”; Q2 Top-1 mục 7 (video/ảnh), thiếu mục 3.3; Q3 Top-2 có “15 ngày” nhưng thiếu “15 lần”; Q4 Top-3 không có “02 ngày lịch”; Q5 Top-1 điều kiện trả hàng Người Mua, thiếu mục 7.1. **0/10** — retrieval không đạt rubric chunk; so sánh công bằng vẫn cần **Gemini** như lệnh nhóm.
 - **Trạng thái:** Corpus và query đã chuẩn; embedder OpenAI (chưa Gemini chuẩn nhóm); chất lượng retrieval chưa đạt — có thể do `SentenceChunker` 3 câu cắt rời mục điều khoản hơn chunk theo section.
 
 ```python
@@ -119,7 +119,7 @@ chunker = PolicySectionChunker()
 | Thành viên | Strategy | Corpus / embedder | Số chunk | Điểm truy xuất (/10) | Trạng thái |
 |------------|----------|-------------------|----------|----------------------|------------|
 | Quân | FixedSize 500, overlap 50 | 1 file Shopee / Gemini | 43 | **10** | Đủ 5 query; Q2 Top-1 thiếu câu cấm. |
-| Sơn | Sentence, 3 câu | 1 file Shopee / OpenAI *(chưa Gemini)* | 46 | **0** | Corpus+query OK; Top-3 không có bằng chứng. |
+| Sơn | Sentence, 3 câu | 1 file Shopee / OpenAI | 46 | **0** | Corpus+query OK; Top-3 không có bằng chứng. |
 | Tùng | Recursive 400, overlap 50 | 1 file Shopee / Gemini | — | Chờ chạy chuẩn | Chưa có log chuẩn. |
 | Chinh | Paragraph | Shopee (28 chunks) / TF-IDF Local | 28 | **8** | Thiếu Q5 phí V/C; chưa dùng Gemini. |
 | Nam | Custom (`PolicySectionChunker`) | 1 file Shopee / Gemini | 43 | **10** | Q3 Top-1 sai; Q4 Top-1 thiếu mốc. |
