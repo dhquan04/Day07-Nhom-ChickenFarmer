@@ -60,4 +60,42 @@ class OpenAIEmbedder:
         return [float(value) for value in response.data[0].embedding]
 
 
+class GeminiEmbedder:
+    """Google Gemini API-backed embedder for benchmark retrieval."""
+
+    def __init__(self, model_name: str = "gemini-embedding-001") -> None:
+        import os
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("Thiếu GEMINI_API_KEY trong biến môi trường hoặc file .env.")
+        self.model_name = model_name
+        self._backend_name = model_name
+        try:
+            from google import genai
+            self.client = genai.Client(api_key=api_key)
+            self._use_new_genai = True
+        except ImportError:
+            import google.generativeai as genai
+            genai.configure(api_key=api_key)
+            self._use_new_genai = False
+
+    def __call__(self, text: str) -> list[float]:
+        if self._use_new_genai:
+            response = self.client.models.embed_content(
+                model=self.model_name,
+                contents=text,
+            )
+            if not response.embeddings:
+                raise RuntimeError("Gemini không trả về embedding.")
+            return [float(value) for value in response.embeddings[0].values]
+        else:
+            import google.generativeai as genai
+            result = genai.embed_content(
+                model=f"models/{self.model_name}",
+                content=text,
+                task_type="retrieval_document"
+            )
+            return [float(v) for v in result['embedding']]
+
+
 _mock_embed = MockEmbedder()

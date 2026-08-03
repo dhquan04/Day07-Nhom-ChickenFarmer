@@ -40,7 +40,7 @@ class SentenceChunker:
     """
     Split text into chunks of at most max_sentences_per_chunk sentences.
 
-    Sentence detection: split on ". ", "! ", "? " or ".\n".
+    Sentence detection: split on ". ", "! ", "? " or ".\n", avoiding splits on section numbers (e.g. 3.2., 4.2.a.).
     Strip extra whitespace from each chunk.
     """
 
@@ -50,7 +50,12 @@ class SentenceChunker:
     def chunk(self, text: str) -> list[str]:
         if not text or not text.strip():
             return []
-        sentences = [s.strip() for s in re.split(r'(?<=[.!?])(?:\s+|\n+)', text.strip()) if s.strip()]
+        # Use fixed-width lookbehinds for Python re compatibility
+        sentences = [
+            s.strip()
+            for s in re.split(r'(?<=[.!?])(?<!\d)(?<!\d\.[a-zA-Z])(?:\s+|\n+)', text.strip())
+            if s.strip()
+        ]
         if not sentences:
             return []
         chunks: list[str] = []

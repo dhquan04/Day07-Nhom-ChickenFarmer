@@ -14,8 +14,9 @@ import sys
 from pathlib import Path
 
 # Đảm bảo hệ thống nạp đúng thư mục gốc và gói src
-sys.path.insert(0, str(Path(__file__).parent.parent))
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -30,6 +31,7 @@ from src.embeddings import (
     EMBEDDING_PROVIDER_ENV,
     LOCAL_EMBEDDING_MODEL,
     OPENAI_EMBEDDING_MODEL,
+    GeminiEmbedder,
     LocalEmbedder,
     OpenAIEmbedder,
     _mock_embed,
@@ -37,21 +39,35 @@ from src.embeddings import (
 
 
 def _select_embedder():
-    """Chọn backend nhúng theo biến môi trường EMBEDDING_PROVIDER (mock | local | openai)."""
-    load_dotenv(override=False)
+    """Chọn backend nhúng theo biến môi trường EMBEDDING_PROVIDER (mock | local | openai | gemini)."""
+    load_dotenv(override=True)
     provider = os.getenv(EMBEDDING_PROVIDER_ENV, "mock").strip().lower()
+    if provider == "gemini":
+        try:
+            model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+            embedder = GeminiEmbedder(model_name=model_name)
+            print(f"🔹 Embedding Provider: Gemini ({embedder._backend_name})")
+            return embedder
+        except Exception as e:
+            print(f"Gemini embedder không sẵn sàng ({e}); tạm dùng mock.")
+            return _mock_embed
     if provider == "local":
         try:
-            return LocalEmbedder(model_name=os.getenv("LOCAL_EMBEDDING_MODEL", LOCAL_EMBEDDING_MODEL))
-        except Exception:
-            print("Local embedder không sẵn sàng; tạm dùng mock.")
+            embedder = LocalEmbedder(model_name=os.getenv("LOCAL_EMBEDDING_MODEL", LOCAL_EMBEDDING_MODEL))
+            print(f"🔹 Embedding Provider: Local ({embedder._backend_name})")
+            return embedder
+        except Exception as e:
+            print(f"Local embedder không sẵn sàng ({e}); tạm dùng mock.")
             return _mock_embed
     if provider == "openai":
         try:
-            return OpenAIEmbedder(model_name=os.getenv("OPENAI_EMBEDDING_MODEL", OPENAI_EMBEDDING_MODEL))
-        except Exception:
-            print("OpenAI embedder không sẵn sàng; tạm dùng mock.")
+            embedder = OpenAIEmbedder(model_name=os.getenv("OPENAI_EMBEDDING_MODEL", OPENAI_EMBEDDING_MODEL))
+            print(f"🔹 Embedding Provider: OpenAI ({embedder._backend_name})")
+            return embedder
+        except Exception as e:
+            print(f"OpenAI embedder không sẵn sàng ({e}); tạm dùng mock.")
             return _mock_embed
+    print("🔹 Embedding Provider: Mock Embedder (fallback)")
     return _mock_embed
 
 
@@ -148,8 +164,8 @@ def run_benchmark():
             preview = res["content"][:120].replace("\n", " ").strip()
             print(f"   [{idx}] Score: {score:.3f} | doc_id: {doc_id} | Preview: {preview}...")
 
-        # Agent answer
-        agent_answer = agent.answer(query_text, top_k=3)
+        # Agent answer with metadata filter support
+        agent_answer = agent.answer(query_text, top_k=3, metadata_filter=meta_filter)
         print(f"🤖 AGENT ANSWER: {agent_answer}")
         print("-" * 80)
 

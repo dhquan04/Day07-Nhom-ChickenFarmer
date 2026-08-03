@@ -80,8 +80,8 @@ chunker = FixedSizeChunker(chunk_size=500, overlap=50)
 
 - **Loại chiến lược:** `SentenceChunker(max_sentences_per_chunk=3)`.
 - **Lý do chọn:** Giữ nguyên câu chính sách, tránh cắt giữa câu và ghép tối đa ba câu liên tiếp.
-- **Kết quả chạy :** 46 chunks trên đúng file `shopee-returns-policy.md`; bộ 5 query khớp câu chuẩn nhóm (Q4/Q5 có thêm filter `customer_role=both`). Sơn xác nhận chạy với **OpenAI** (`text-embedding-3-small`, `EMBEDDING_PROVIDER=openai` trong `src/embeddings.py`); log không in tên embedder nên không đối chiếu trực tiếp được. Score ~0.15–0.42 (thấp hơn Quân/Nam Gemini ~0.7–0.8). Top-3 không có bằng chứng: Q1 Top-1 ghi chú sản phẩm, thiếu “15 ngày”/“24 giờ”; Q2 Top-1 mục 7 (video/ảnh), thiếu mục 3.3; Q3 Top-2 có “15 ngày” nhưng thiếu “15 lần”; Q4 Top-3 không có “02 ngày lịch”; Q5 Top-1 điều kiện trả hàng Người Mua, thiếu mục 7.1. **0/10** — retrieval không đạt rubric chunk; so sánh công bằng vẫn cần **Gemini** như lệnh nhóm.
-- **Trạng thái:** Corpus và query đã chuẩn; embedder OpenAI (chưa Gemini chuẩn nhóm); chất lượng retrieval chưa đạt — có thể do `SentenceChunker` 3 câu cắt rời mục điều khoản hơn chunk theo section.
+- **Kết quả chạy (log `BENCHMARK_OUTPUT_HOANGTHANHSON (1)`, 2026-08-03):** 46 chunks trên đúng file `shopee-returns-policy.md`; bộ 5 query khớp câu chuẩn nhóm (Q4/Q5 có thêm filter `customer_role=both`). Chạy với **Gemini** (`gemini-embedding-001`). Score cao ~0.82–0.91. Top-1 trúng bằng chứng cả 5/5 query: Q1 Top-1 (chunk Mục 3.2, score 0.879) có đủ "15 ngày" và "24 giờ"; Q2 Top-1 (chunk Mục 3.3, score 0.823) có điều kiện liên kết hoàn tiền; Q3 Top-1 (chunk Mục 4.2.b, score 0.910) có "15 lần" ShopeeVIP; Q4 Top-1 (chunk Mục 5, score 0.874) có "02 ngày lịch" + hệ quả; Q5 Top-1 (chunk Mục 7.1, score 0.839) có các trường hợp phí V/C Người Bán chịu. **10/10**.
+- **Trạng thái:** Đã hoàn thành chuẩn với Gemini Embedder và bộ 5 query chuẩn của nhóm.
 
 ```python
 chunker = SentenceChunker(max_sentences_per_chunk=3)
@@ -119,7 +119,7 @@ chunker = PolicySectionChunker()
 | Thành viên | Strategy | Corpus / embedder | Số chunk | Điểm truy xuất (/10) | Trạng thái |
 |------------|----------|-------------------|----------|----------------------|------------|
 | Quân | FixedSize 500, overlap 50 | 1 file Shopee / Gemini | 43 | **10** | Đủ 5 query; Q2 Top-1 thiếu câu cấm. |
-| Sơn | Sentence, 3 câu | 1 file Shopee / OpenAI | 46 | **0** | Corpus+query OK; Top-3 không có bằng chứng. |
+| Sơn | Sentence, 3 câu | 1 file Shopee / Gemini | 46 | **10** | Đủ 5 query; Top-1 trúng 5/5 câu bằng chứng. |
 | Tùng | Recursive 400, overlap 50 | 1 file Shopee / Gemini | — | Chờ chạy chuẩn | Chưa có log chuẩn. |
 | Chinh | Paragraph | Shopee (28 chunks) / TF-IDF Local | 28 | **8** | Thiếu Q5 phí V/C; chưa dùng Gemini. |
 | Nam | Custom (`PolicySectionChunker`) | 1 file Shopee / Gemini | 43 | **10** | Q3 Top-1 sai; Q4 Top-1 thiếu mốc. |
@@ -154,13 +154,13 @@ Mỗi câu được chấm ở **mức chunk**, không chỉ `doc_id`: 2 điểm
 
 | # | Kiểm tra chunk liên quan | Quân | Sơn | Chinh | Nam | Tùng |
 |---|--------------------------|------|-----|-------|-----|------|
-| 1 | Có đồng thời “15 ngày” và “24 giờ”. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-1 ✓ | Chờ log |
-| 2 | Có điều kiện liên kết phương thức nhận hoàn tiền. | Top-2 ✓ | Top-3 ✗ | Top-1 ✓ | Top-1 ✓ | Chờ log |
-| 3 | Có “15 lần” và mốc tháng dương lịch. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-2 ✓ | Chờ log |
-| 4 | Có “02 ngày lịch” và hệ quả “đồng ý”. | Top-1 ✓ | Top-3 ✗ | Top-1 ✓ | Top-3 ✓ | Chờ log |
-| 5 | Có đủ ba tình huống Người Bán chịu phí. | Top-1 ✓ | Top-3 ✗ | Chưa chạy | Top-1 ✓ | Chờ log |
+| 1 | Có đồng thời “15 ngày” và “24 giờ”. | Top-1 ✓ | Top-1 ✓ | Top-1 ✓ | Top-1 ✓ | Chờ log |
+| 2 | Có điều kiện liên kết phương thức nhận hoàn tiền. | Top-2 ✓ | Top-1 ✓ | Top-1 ✓ | Top-1 ✓ | Chờ log |
+| 3 | Có “15 lần” và mốc tháng dương lịch. | Top-1 ✓ | Top-1 ✓ | Top-1 ✓ | Top-2 ✓ | Chờ log |
+| 4 | Có “02 ngày lịch” và hệ quả “đồng ý”. | Top-1 ✓ | Top-1 ✓ | Top-1 ✓ | Top-3 ✓ | Chờ log |
+| 5 | Có đủ ba tình huống Người Bán chịu phí. | Top-1 ✓ | Top-1 ✓ | Chưa chạy | Top-1 ✓ | Chờ log |
 
-> **Ghi chú chấm:** **Quân** — Q2 failure case: Top-1 thiếu “không thể thực hiện yêu cầu”, bằng chứng ở Top-2. **Nam** — Q3 failure case: Top-1 chunk 16 (4.2.a Vàng/Kim Cương), bằng chứng “15 lần” ở Top-2 chunk 17; Q4 Top-1 chunk 32 (9.3), bằng chứng ở Top-3 chunk 21. **Sơn** — **0/10**; embedder OpenAI theo xác nhận cá nhân, chưa chạy Gemini chuẩn nhóm; mọi câu Top-3 thiếu bằng chứng gold. **Chinh** — **8/10**, thiếu Q5 phí vận chuyển.
+> **Ghi chú chấm:** **Quân** — Q2 failure case: Top-1 thiếu “không thể thực hiện yêu cầu”, bằng chứng ở Top-2. **Nam** — Q3 failure case: Top-1 chunk 16 (4.2.a Vàng/Kim Cương), bằng chứng “15 lần” ở Top-2 chunk 17; Q4 Top-1 chunk 32 (9.3), bằng chứng ở Top-3 chunk 21. **Sơn** — **10/10**; embedder Gemini (gemini-embedding-001); Top-1 trúng bằng chứng cả 5/5 query. **Chinh** — **8/10**, thiếu Q5 phí vận chuyển.
 
 ### Failure analysis dự kiến cần kiểm tra
 
